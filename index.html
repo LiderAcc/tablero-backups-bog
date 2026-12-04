@@ -133,8 +133,8 @@ td.who,th:first-child{width:210px}td.who{font-weight:600;position:sticky;left:0;
 {
 const DEMO = /*DEMO*/null;
 const REFRESCO = 5 * 60;  // segundos entre actualizaciones
-const WHATSAPP = '573204519361';
-const API_URL = 'https://script.google.com/macros/s/AKfycbyfY0b7fckw2Sk0cRlek6Bs12PnyOdgvy1In9dpVVQNU2RVZhwso-pDdJyqmj7OjUOC/exec';  // URL /exec del Apps Script (solo para la versión en GitHub)  // número que recibe las solicitudes (57 + celular, sin espacios)
+const WHATSAPP = '573204519361';  // número que recibe las solicitudes (57 + celular, sin espacios)
+const API_URL = 'https://script.google.com/macros/s/AKfycbyfY0b7fckw2Sk0cRlek6Bs12PnyOdgvy1In9dpVVQNU2RVZhwso-pDdJyqmj7OjUOC/exec';  // URL /exec del Apps Script que entrega los datos del Sheet
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2,'0');
