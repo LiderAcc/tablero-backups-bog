@@ -155,6 +155,7 @@ const cap = t => t.charAt(0).toUpperCase()+t.slice(1);
 const cliente = s => String(s||'').replace(/\s+CC\s+\d+\s*$/i,'').trim();
 const largo = s => cap(parse(s).toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
 const NO_OPS = ['INCAPACITADO','SANCIONADA','SANCIONADO','RENUNCIA'];
+const NO_TIPOS = ['DESCANSO','VACACIONES'];  // tipos que siempre significan que el colaborador no está disponible
 let DATA = {col:[], reg:[]}, sel = iso(new Date()), falta = REFRESCO;
 
 function activos(f){
@@ -167,7 +168,7 @@ function estado(n, f){
   const todas = DATA.reg.filter(r => r.n === n && r.f === f);
   const libres = todas.filter(esLibre);
   const rs = todas.filter(r => !esLibre(r));
-  const no = rs.find(r => r.e === 'NO DISPONIBLE' || NO_OPS.includes(String(r.op).toUpperCase()));
+  const no = rs.find(r => r.e === 'NO DISPONIBLE' || NO_OPS.includes(String(r.op).toUpperCase()) || NO_TIPOS.includes(String(r.t||'').toUpperCase().trim()));
   if (no) return {k:'no', r:[no]};
   if (rs.length) return {k:'as', r:rs};
   return {k:'ok', r:libres};
@@ -196,7 +197,8 @@ function waLink(n){
   return 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(t);
 }
 const WA_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>';
-function horario(r){ return r.hi || r.hs ? (r.hi||'?')+' – '+(r.hs||'?') : 'Sin horario'; }
+function limpia(v){ v = String(v||'').trim(); return v === '-' ? '' : v; }
+function horario(r){ r = {hi: limpia(r.hi), hs: limpia(r.hs)}; return r.hi || r.hs ? (r.hi||'?')+' – '+(r.hs||'?') : 'Sin horario'; }
 
 function pintar(){
   $('fecha').value = sel;
@@ -233,7 +235,7 @@ function tarjeta(n, e){
     return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(r.t || r.op || 'No disponible')}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
   return `<div class="card"><div class="nm">${esc(n)}</div>` + e.r.map(r =>
     `<div class="cl"><span class="hr">${esc(horario(r))}</span> · ${esc(cliente(r.op))}</div>
-     <div class="meta">${r.t?esc(r.t):''}${r.rep?' · reemplaza a '+esc(r.rep):''}${r.sol?' · pidió '+esc(r.sol):''}</div>`).join('') + `</div>`;
+     <div class="meta">${r.t?esc(r.t):''}${limpia(r.rep)?' · reemplaza a '+esc(r.rep):''}${r.sol?' · pidió '+esc(r.sol):''}</div>`).join('') + `</div>`;
 }
 function semana(){
   const d = parse(sel), y = d.getFullYear(), m = d.getMonth(), nd = new Date(y, m+1, 0).getDate();
@@ -254,7 +256,7 @@ function semana(){
     if (!act[f].includes(n)) return '<td class="c"></td>';
     const e = estado(n, f);
     const dim = e.k === 'as' && (F.s || F.c) && !e.r.some(r => pasa(r, F));
-    const t = e.k==='ok' ? 'Libre' : e.k==='no' ? esc(corto(e.r[0].t)) : e.r.map(r => esc(r.hi||'?')+'<br>'+esc(r.hs||'?')).join('<hr>');
+    const t = e.k==='ok' ? 'Libre' : e.k==='no' ? esc(corto(e.r[0].t)) : e.r.map(r => (limpia(r.hi)||limpia(r.hs)) ? esc(limpia(r.hi)||'?')+'<br>'+esc(limpia(r.hs)||'?') : 'Asig.').join('<hr>');
     const tip = e.k==='ok' ? 'Libre' : e.k==='no' ? (e.r[0].t||'No disponible') : e.r.map(r => horario(r)+' · '+cliente(r.op)).join(' / ');
     return `<td class="c${f===sel?' selc':''}"><button class="cell k-${e.k}${dim?' dim':''}" data-f="${f}" title="${esc(n+' · '+tip)}">${t}</button></td>`;
   }).join('') + '</tr>').join('');
