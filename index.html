@@ -157,7 +157,8 @@ dialog#clave::backdrop{background:rgba(0,0,0,.8)}
 dialog#clave h2{margin:0 0 6px;font-size:18px}dialog#clave p{margin:0 0 12px;color:var(--mut);font-size:14px}
 dialog#clave .inp{width:100%;box-sizing:border-box;margin-bottom:10px}
 dialog#clave .row{display:flex;gap:8px;justify-content:flex-end}
-#cerr{color:#ffb4a8;font-size:13px;min-height:18px;margin:0 0 8px}
+#cerr{color:#ffb4a8;font-size:13px;min-height:18px;margin:0 0 8px}#cerr.okm{color:#b8f5b0}
+.clinks{display:flex;gap:14px;justify-content:center;margin-top:14px;flex-wrap:wrap}.lnk{background:none;border:0;color:var(--y);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:4px}
 </style>
 </head>
 <body>
@@ -216,10 +217,19 @@ dialog#clave .row{display:flex;gap:8px;justify-content:flex-end}
   <div class="scroll"><table id="sem"></table></div>
 </div></main>
 <dialog id="clave" aria-labelledby="ctit"><form id="cform" method="dialog">
-  <h2 id="ctit">Informe restringido</h2><p>Escribe la clave de administración para ver el informe.</p>
-  <input class="inp" id="cpass" type="password" autocomplete="current-password" placeholder="Clave" aria-label="Clave">
+  <h2 id="ctit">Informe restringido</h2><p id="csub">Escribe la clave de administración para ver el informe.</p>
+  <div class="cm" data-m="entrar"><input class="inp" id="cpass" type="password" autocomplete="current-password" placeholder="Clave" aria-label="Clave"></div>
+  <div class="cm" data-m="cambiar" hidden>
+    <input class="inp" id="cact" type="password" autocomplete="current-password" placeholder="Clave actual" aria-label="Clave actual">
+    <input class="inp" id="cnue" type="password" autocomplete="new-password" placeholder="Clave nueva (mínimo 4)" aria-label="Clave nueva">
+    <input class="inp" id="cnue2" type="password" autocomplete="new-password" placeholder="Repite la clave nueva" aria-label="Repite la clave nueva"></div>
+  <div class="cm" data-m="olvido" hidden>
+    <button type="button" class="btn" id="cenviar" style="width:100%;margin-bottom:10px">Enviar código al correo</button>
+    <input class="inp" id="ccod" inputmode="numeric" autocomplete="one-time-code" placeholder="Código de 6 dígitos" aria-label="Código">
+    <input class="inp" id="crn" type="password" autocomplete="new-password" placeholder="Clave nueva (mínimo 4)" aria-label="Clave nueva"></div>
   <div id="cerr" role="alert"></div>
-  <div class="row"><button type="button" class="btn" id="ccancel">Cancelar</button><button type="submit" class="btn pri">Entrar</button></div>
+  <div class="row"><button type="button" class="btn" id="ccancel">Cancelar</button><button type="submit" class="btn pri" id="cok">Entrar</button></div>
+  <div class="clinks"><button type="button" class="lnk" data-ir="entrar" hidden>← Volver</button><button type="button" class="lnk" data-ir="cambiar">Cambiar clave</button><button type="button" class="lnk" data-ir="olvido">Olvidé mi clave</button></div>
 </form></dialog>
 <dialog id="inf" aria-labelledby="itit">
   <div class="ihead"><h2 id="itit">Informe de backups · <em id="imes"></em></h2>
@@ -540,16 +550,56 @@ function informe(){
     <div class="ibox full"><h3>Ocupación por colaborador</h3><p class="note">Días del mes de cada colaborador. El número es la cantidad de días asignado.</p><div class="ileg">${leg}</div>${perH}</div>
   </div>`;
 }
-// Clave del informe: se guarda solo su huella SHA-256 (no la clave en texto)
-const CLAVE_SHA = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
-let infOk = false; try { infOk = sessionStorage.getItem('infOk') === CLAVE_SHA; } catch(e) {}
+// Clave del informe: se verifica en el Apps Script (allí se guarda cifrada y se puede cambiar o recuperar).
+// Si el Apps Script aún no tiene esa función, se usa esta huella de respaldo (clave 1234).
+const CLAVE_RESPALDO = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
+let infOk = false; try { infOk = sessionStorage.getItem('infOk') === '1'; } catch(e) {}
 const abrirInf = () => { infM = sel; informe(); $('inf').showModal(); };
 async function sha(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
-$('binf').onclick = () => { if (infOk) return abrirInf(); $('cpass').value=''; $('cerr').textContent=''; $('clave').showModal(); $('cpass').focus(); };
+async function srv(d){  // devuelve null si el Apps Script no responde a estas acciones
+  if (!API_URL) return null;
+  try { const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(d)});
+        const j = await r.json(); return (j && typeof j.ok === 'boolean') ? j : null; } catch(e) { return null; }
+}
+let modo = 'entrar';
+const TXT = {entrar:['Informe restringido','Escribe la clave de administración para ver el informe.','Entrar'],
+             cambiar:['Cambiar clave','Escribe la clave actual y la nueva.','Guardar'],
+             olvido:['Olvidé mi clave','Pide un código: llega al correo de administración. Luego escríbelo con la clave nueva.','Restablecer']};
+function msg(t, ok){ $('cerr').textContent = t || ''; $('cerr').classList.toggle('okm', !!ok); }
+function verModo(m){ modo = m; $('ctit').textContent = TXT[m][0]; $('csub').textContent = TXT[m][1]; $('cok').textContent = TXT[m][2];
+  document.querySelectorAll('#clave .cm').forEach(x => x.hidden = x.dataset.m !== m);
+  document.querySelectorAll('#clave .lnk').forEach(x => x.hidden = x.dataset.ir === m || (m !== 'entrar' && x.dataset.ir !== 'entrar'));
+  document.querySelectorAll('#clave input').forEach(i => i.value = ''); msg('');
+  const f = document.querySelector(`#clave .cm[data-m="${m}"] input`); if (f) f.focus(); }
+const sinSrv = 'Para esto falta actualizar el Codigo.gs del Sheet y publicar una nueva versión.';
+$('binf').onclick = () => { if (infOk) return abrirInf(); verModo('entrar'); $('clave').showModal(); $('cpass').focus(); };
 $('ccancel').onclick = () => $('clave').close();
-$('cform').onsubmit = async e => { e.preventDefault();
-  if (await sha($('cpass').value.trim()) === CLAVE_SHA) { infOk = true; try { sessionStorage.setItem('infOk', CLAVE_SHA); } catch(_) {} $('clave').close(); abrirInf(); }
-  else { $('cerr').textContent = 'Clave incorrecta.'; $('cpass').select(); } };
+document.querySelectorAll('#clave .lnk').forEach(b => b.onclick = () => verModo(b.dataset.ir));
+$('cenviar').onclick = async () => { $('cenviar').disabled = true; msg('Enviando…', true);
+  const r = await srv({accion:'olvido'}); $('cenviar').disabled = false;
+  if (!r) return msg(sinSrv); msg(r.msg, r.ok); if (r.ok) $('ccod').focus(); };
+$('cform').onsubmit = async e => { e.preventDefault(); $('cok').disabled = true;
+  try {
+    if (modo === 'entrar'){
+      const c = $('cpass').value.trim(); if (!c) return msg('Escribe la clave.');
+      msg('Verificando…', true);
+      let r = await srv({accion:'verificar', clave:c});
+      if (!r) r = {ok: (await sha(c)) === CLAVE_RESPALDO, msg:'Clave incorrecta.'};
+      if (r.ok){ infOk = true; try { sessionStorage.setItem('infOk','1'); } catch(_) {} $('clave').close(); abrirInf(); }
+      else { msg(r.msg || 'Clave incorrecta.'); $('cpass').select(); }
+    } else if (modo === 'cambiar'){
+      if ($('cnue').value.trim() !== $('cnue2').value.trim()) return msg('Las claves nuevas no coinciden.');
+      msg('Guardando…', true);
+      const r = await srv({accion:'cambiar', actual:$('cact').value, nueva:$('cnue').value});
+      if (!r) return msg(sinSrv); msg(r.msg, r.ok);
+      if (r.ok) setTimeout(() => verModo('entrar'), 1200);
+    } else {
+      msg('Verificando…', true);
+      const r = await srv({accion:'restablecer', codigo:$('ccod').value, nueva:$('crn').value});
+      if (!r) return msg(sinSrv); msg(r.msg, r.ok);
+      if (r.ok) setTimeout(() => verModo('entrar'), 1200);
+    }
+  } finally { $('cok').disabled = false; } };
 $('icerrar').onclick = () => $('inf').close();
 $('iprev').onclick = () => { infM = addM(infM,-1); informe(); };
 $('inext').onclick = () => { infM = addM(infM,1); informe(); };
