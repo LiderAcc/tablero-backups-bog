@@ -500,7 +500,7 @@ function informe(){
   const fd = f => parse(f).toLocaleDateString('es-CO',{weekday:'long', day:'numeric'});
   const ins = [];
   if (top(cli)) ins.push(`Cliente con más recursos: <b>${esc(top(cli)[0])}</b> (${top(cli)[1]} asignaciones).`);
-  if (top(sol)) ins.push(`Quien más solicitó: <b>${esc(top(sol)[0])}</b> (${top(sol)[1]}).`);
+  if (top(sol)) ins.push(`Usuario que más solicitó: <b>${esc(top(sol)[0])}</b> (${top(sol)[1]}).`);
   if (top(tipo)) ins.push(`Motivo más frecuente: <b>${esc(top(tipo)[0])}</b> (${top(tipo)[1]}).`);
   if (perTop && perTop[1]) ins.push(`Colaborador más asignado: <b>${esc(perTop[0])}</b> (${perTop[1]} días).`);
   if (masAsig) ins.push(`Día con más asignados: <b>${esc(fd(masAsig.f))}</b> (${masAsig.as}).`);
@@ -544,7 +544,7 @@ function informe(){
   <div class="igrid">
     <div class="ibox full dchart"><h3>Estado del equipo día a día</h3><p class="note">Cuántos colaboradores estuvieron asignados, libres, no disponibles o sin programación cada día.</p><div class="ileg">${leg}</div>${svg}</div>
     <div class="ibox"><h3>Asignaciones por cliente</h3><p class="note">Una asignación = un colaborador un día.</p>${barras(cli)}</div>
-    <div class="ibox"><h3>Solicitudes por solicitante</h3><p class="note">Quién pidió los backups asignados.</p>${barras(sol)}</div>
+    <div class="ibox"><h3>Solicitudes por usuario</h3><p class="note">Qué usuario pidió los backups asignados.</p>${barras(sol)}</div>
     <div class="ibox"><h3>Motivo de la asignación</h3><p class="note">Tipo de novedad que cubrió el backup.</p>${barras(tipo)}</div>
     <div class="ibox"><h3>Motivos de no disponibilidad</h3><p class="note">Días-colaborador fuera de servicio.</p>${barras(mot, 'Sin novedades este mes.')}</div>
     <div class="ibox full"><h3>Ocupación por colaborador</h3><p class="note">Días del mes de cada colaborador. El número es la cantidad de días asignado.</p><div class="ileg">${leg}</div>${perH}</div>
