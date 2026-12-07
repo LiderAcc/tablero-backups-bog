@@ -121,6 +121,36 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
 .err{background:#3a2e00;color:#ffe08a;border:1px solid var(--y);padding:12px 16px;border-radius:10px;margin-bottom:16px}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.clock{text-align:left}.btn{padding:0 11px}td.who,th:first-child{width:150px}.brand .sep{display:none}.brand{flex-wrap:wrap;gap:10px}}
+
+.btn.inf{border-color:var(--y);color:var(--y)}
+dialog#inf{width:min(1180px,96vw);max-height:94vh;padding:0;background:#070707;color:#fff;border:1px solid #333;border-radius:16px;overflow:auto}
+dialog#inf::backdrop{background:rgba(0,0,0,.8)}
+.ihead{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 18px;background:#000;border-bottom:2px solid var(--y)}
+.ihead h2{margin:0;flex:1 1 260px;font-size:20px}.ihead h2 em{font-style:normal;color:var(--y)}
+.ibody{padding:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mut);font-size:13px}.kpi.y{border-color:var(--y)}.kpi.y b{color:var(--y)}
+.ins{background:#111;border-left:4px solid var(--y);border-radius:10px;padding:10px 14px;margin-bottom:16px}
+.ins ul{margin:0;padding-left:18px}.ins li{padding:2px 0;font-size:14px}
+.igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr));gap:16px}
+.ibox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.ibox.full{grid-column:1/-1}
+.ibox h3{margin:0 0 2px;font-size:16px}.ibox .note{margin:0 0 10px}
+.ibox .bars{border:0;padding:0;background:none}
+.ibox .brow{grid-template-columns:minmax(0,200px) minmax(0,1fr) 84px}
+.ileg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#ddd;margin:6px 0 4px}
+.ileg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dchart svg{width:100%;height:auto;display:block}
+.pstack{display:flex;height:22px;border-radius:6px;overflow:hidden;background:#1d1d1d}
+.pstack i{display:block;height:100%}
+@media print{
+ body:has(dialog[open])>header,body:has(dialog[open])>main{display:none}
+ dialog#inf[open]{position:static;width:auto;max-height:none;border:0;overflow:visible}
+ .ihead button{display:none}.ibox{break-inside:avoid}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -141,6 +171,7 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
     <button class="btn" id="hoy">Hoy</button>
     <input class="inp" id="q" type="search" placeholder="Buscar colaborador o cliente">
     <button class="btn pri" id="rec">Actualizar</button>
+    <button class="btn inf" id="binf">📊 Informe</button>
   </div>
   <div class="filt">
     <label>Solicitante <select id="fs"><option value="">Todos</option></select></label>
@@ -177,6 +208,14 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
   <p class="note">Toca una casilla para ver ese día. Amarillo: libre · Blanco: asignado (hora de entrada y salida) · Gris: no disponible · — : sin programación. La fila de arriba cuenta los libres de cada día.</p>
   <div class="scroll"><table id="sem"></table></div>
 </div></main>
+<dialog id="inf" aria-labelledby="itit">
+  <div class="ihead"><h2 id="itit">Informe de backups · <em id="imes"></em></h2>
+    <button class="btn" id="iprev" aria-label="Mes anterior">◀ Mes</button>
+    <button class="btn" id="inext" aria-label="Mes siguiente">Mes ▶</button>
+    <button class="btn" id="iprint">Imprimir / PDF</button>
+    <button class="btn pri" id="icerrar">Cerrar ✕</button></div>
+  <div class="ibody" id="ibody"></div>
+</dialog>
 <script>
 {
 const DEMO = /*DEMO*/null;
@@ -272,6 +311,7 @@ function pintar(){
   semana();
   clientes();
   procesos();
+  if ($('inf') && $('inf').open) informe();
 }
 // Motivo a mostrar en un "No disponible": si el tipo quedó como ADICIONAL o vacío, se muestra solo "No disponible"
 function motivo(r){ const t = String(r.t||'').trim(); return (!t || t.toUpperCase() === 'ADICIONAL') ? 'No disponible' : t; }
@@ -398,6 +438,101 @@ $('pDia').onclick = () => { periodo = 'dia'; clientes(); };
 $('mprev').onclick = () => { sel = addM(sel,-1); pintar(); };
 $('mnext').onclick = () => { sel = addM(sel,1); pintar(); };
 $('sem').onclick = e => { const b = e.target.closest('.cell'); if (b){ sel = b.dataset.f; pintar(); window.scrollTo({top:0,behavior:'smooth'}); } };
+
+// ===== Informe con gráficas del mes =====
+let infM = sel;
+const COL = {ok:'#ffc400',as:'#ffffff',no:'#5a5a5a',sp:'#262626'}, NOM = {ok:'Disponibles',as:'Asignados',no:'No disponibles',sp:'Sin programación'};
+const suma = (mp, k, v=1) => mp.set(k, (mp.get(k)||0) + v);
+function barras(mp, vacio){
+  const filas = [...mp.entries()].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'es'));
+  if (!filas.length) return `<div class="empty">${vacio||'Sin datos este mes.'}</div>`;
+  const max = filas[0][1], tot = filas.reduce((a,b)=>a+b[1],0);
+  return '<div class="bars">' + filas.map(([c,v]) =>
+    `<div class="brow"><div class="bname">${esc(c)}</div><div class="btrack"><div class="bfill" style="width:${(v/max*100).toFixed(1)}%"></div></div><div class="bval"><b>${v}</b><span>${Math.round(v/tot*100)}%</span></div></div>`).join('') + '</div>';
+}
+function informe(){
+  const d = parse(infM), y = d.getFullYear(), m = d.getMonth(), nd = new Date(y, m+1, 0).getDate();
+  const mesTxt = new Date(y, m, 1).toLocaleDateString('es-CO',{month:'long', year:'numeric'});
+  $('imes').textContent = cap(mesTxt);
+  const dias = Array.from({length:nd}, (_,i) => iso(new Date(y, m, i+1)));
+  const tot = {ok:0,as:0,no:0,sp:0}, porDia = [], cli = new Map(), sol = new Map(), tipo = new Map(), mot = new Map(), per = new Map();
+  let asig = 0, diasProg = 0;
+  for (const f of dias){
+    const c = {f, ok:0,as:0,no:0,sp:0};
+    for (const n of activos(f)){
+      const e = estado(n, f); c[e.k]++; tot[e.k]++;
+      if (!per.has(n)) per.set(n, {ok:0,as:0,no:0,sp:0}); per.get(n)[e.k]++;
+      if (e.k === 'as') for (const r of e.r){ asig++; suma(cli, cliente(r.op)||'Sin cliente'); suma(sol, r.sol||'Sin solicitante'); suma(tipo, String(r.t||'Sin tipo').trim().toUpperCase()); }
+      if (e.k === 'no') suma(mot, motivo(e.r[0]).toUpperCase());
+    }
+    if (c.ok + c.as + c.no) diasProg++;
+    porDia.push(c);
+  }
+  const usados = tot.as + tot.ok, ocup = usados ? Math.round(tot.as/usados*100) : 0;
+  const top = mp => { const a = [...mp.entries()].sort((x,y)=>y[1]-x[1])[0]; return a ? a : null; };
+  const prog = porDia.filter(c => c.ok + c.as + c.no);
+  const masAsig = prog.length ? prog.reduce((a,b)=> b.as > a.as ? b : a) : null;
+  const menosLib = prog.length ? prog.reduce((a,b)=> b.ok < a.ok ? b : a) : null;
+  const perTop = top(new Map([...per].map(([n,v]) => [n, v.as])));
+  const fd = f => parse(f).toLocaleDateString('es-CO',{weekday:'long', day:'numeric'});
+  const ins = [];
+  if (top(cli)) ins.push(`Cliente con más recursos: <b>${esc(top(cli)[0])}</b> (${top(cli)[1]} asignaciones).`);
+  if (top(sol)) ins.push(`Quien más solicitó: <b>${esc(top(sol)[0])}</b> (${top(sol)[1]}).`);
+  if (top(tipo)) ins.push(`Motivo más frecuente: <b>${esc(top(tipo)[0])}</b> (${top(tipo)[1]}).`);
+  if (perTop && perTop[1]) ins.push(`Colaborador más asignado: <b>${esc(perTop[0])}</b> (${perTop[1]} días).`);
+  if (masAsig) ins.push(`Día con más asignados: <b>${esc(fd(masAsig.f))}</b> (${masAsig.as}).`);
+  if (menosLib) ins.push(`Día con menos libres: <b>${esc(fd(menosLib.f))}</b> (${menosLib.ok}).`);
+  if (diasProg < nd) ins.push(`Hay <b>${nd - diasProg}</b> días del mes sin programación cargada.`);
+
+  // gráfica diaria apilada (SVG)
+  const W = 900, H = 230, L = 30, B = 26, T = 10, maxP = Math.max(1, ...porDia.map(c => c.ok+c.as+c.no+c.sp));
+  const bw = (W - L - 6) / nd, esc_ = v => (H - B - T) * v / maxP, hoy = iso(new Date());
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Estado de los colaboradores por día">`;
+  for (let g = 0; g <= maxP; g += Math.max(1, Math.ceil(maxP/4))){ const yy = H - B - esc_(g);
+    svg += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="#222"/><text x="${L-6}" y="${yy+4}" fill="#888" font-size="11" text-anchor="end">${g}</text>`; }
+  porDia.forEach((c, i) => {
+    let yy = H - B; const x = L + i*bw + 2, w = Math.max(2, bw - 4);
+    for (const k of ['as','ok','no','sp']){ if (!c[k]) continue; const h = esc_(c[k]); yy -= h;
+      svg += `<rect x="${x}" y="${yy}" width="${w}" height="${h}" fill="${k==='sp'?'none':COL[k]}" ${k==='sp'?'stroke="#555" stroke-dasharray="3 3"':''}><title>${esc(fd(c.f))} · ${NOM[k]}: ${c[k]}</title></rect>`; }
+    const dn = parse(c.f).getDate();
+    svg += `<text x="${x + w/2}" y="${H-8}" fill="${c.f===hoy?'#ffc400':'#aaa'}" font-size="11" font-weight="${c.f===hoy?700:400}" text-anchor="middle">${dn}</text>`;
+  });
+  svg += '</svg>';
+  const leg = ['as','ok','no','sp'].map(k => `<span><i style="background:${COL[k]};${k==='sp'?'border:1px solid #555':''}"></i>${NOM[k]}</span>`).join('');
+
+  // colaboradores apilado
+  const perF = [...per.entries()].sort((a,b) => b[1].as - a[1].as || a[0].localeCompare(b[0],'es'));
+  const perH = perF.length ? '<div class="bars">' + perF.map(([n,v]) => {
+    const t = v.ok+v.as+v.no+v.sp || 1;
+    return `<div class="brow"><div class="bname">${esc(n)}</div><div class="pstack">${['as','ok','no','sp'].map(k => v[k] ? `<i style="width:${v[k]/t*100}%;background:${COL[k]}" title="${NOM[k]}: ${v[k]}"></i>` : '').join('')}</div><div class="bval"><b>${v.as}</b><span>asig.</span></div></div>`; }).join('') + '</div>'
+    : '<div class="empty">Sin datos este mes.</div>';
+
+  $('ibody').innerHTML = `
+  <div class="kpis">
+    <div class="kpi y"><b>${asig}</b><span>Asignaciones del mes</span></div>
+    <div class="kpi"><b>${ocup}%</b><span>Ocupación (asignados ÷ asignados + libres)</span></div>
+    <div class="kpi"><b>${tot.ok}</b><span>Días-colaborador disponibles</span></div>
+    <div class="kpi"><b>${tot.no}</b><span>Días-colaborador no disponibles</span></div>
+    <div class="kpi"><b>${cli.size}</b><span>Clientes atendidos</span></div>
+    <div class="kpi"><b>${sol.size}</b><span>Solicitantes</span></div>
+    <div class="kpi"><b>${diasProg}/${nd}</b><span>Días con programación</span></div>
+  </div>
+  ${ins.length ? `<div class="ins"><ul>${ins.map(t=>`<li>${t}</li>`).join('')}</ul></div>` : ''}
+  <div class="igrid">
+    <div class="ibox full dchart"><h3>Estado del equipo día a día</h3><p class="note">Cuántos colaboradores estuvieron asignados, libres, no disponibles o sin programación cada día.</p><div class="ileg">${leg}</div>${svg}</div>
+    <div class="ibox"><h3>Asignaciones por cliente</h3><p class="note">Una asignación = un colaborador un día.</p>${barras(cli)}</div>
+    <div class="ibox"><h3>Solicitudes por solicitante</h3><p class="note">Quién pidió los backups asignados.</p>${barras(sol)}</div>
+    <div class="ibox"><h3>Motivo de la asignación</h3><p class="note">Tipo de novedad que cubrió el backup.</p>${barras(tipo)}</div>
+    <div class="ibox"><h3>Motivos de no disponibilidad</h3><p class="note">Días-colaborador fuera de servicio.</p>${barras(mot, 'Sin novedades este mes.')}</div>
+    <div class="ibox full"><h3>Ocupación por colaborador</h3><p class="note">Días del mes de cada colaborador. El número es la cantidad de días asignado.</p><div class="ileg">${leg}</div>${perH}</div>
+  </div>`;
+}
+$('binf').onclick = () => { infM = sel; informe(); $('inf').showModal(); };
+$('icerrar').onclick = () => $('inf').close();
+$('iprev').onclick = () => { infM = addM(infM,-1); informe(); };
+$('inext').onclick = () => { infM = addM(infM,1); informe(); };
+$('iprint').onclick = () => window.print();
+$('inf').addEventListener('click', e => { if (e.target === $('inf')) $('inf').close(); });
 tic(); setInterval(tic, 1000);
 cargar();
 }
