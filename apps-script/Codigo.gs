@@ -64,7 +64,8 @@ function getDatos() {
       return {
         n: txt_(r['Colaborador']),
         e: (txt_(r['Estado']) || 'ACTIVO').toUpperCase(),
-        ret: fecha_(r['Fecha de retiro'])
+        ret: fecha_(r['Fecha de retiro']),
+        obs: txt_(r['Observaciones'])
       };
     });
   return { col: col, reg: reg, act: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') };

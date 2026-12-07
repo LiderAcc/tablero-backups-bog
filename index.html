@@ -108,6 +108,15 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
 .bval{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
 .bval b{font-size:16px}.bval span{color:var(--mut);margin-left:4px}
 @media(max-width:600px){.brow{grid-template-columns:minmax(0,1fr) 78px;gap:4px 10px}.btrack{grid-column:1/-1;grid-row:2}}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tab{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #3a3a3a;background:#111;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.tab b{background:var(--y);color:#000;border-radius:999px;padding:0 8px;font-size:13px}
+.tab.on{background:var(--y);color:#000;border-color:var(--y)}.tab.on b{background:#000;color:var(--y)}
+.tab:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.tpanel{margin-top:10px;background:#111;border:1px solid #2b2b2b;border-left:4px solid var(--y);border-radius:10px;padding:10px 14px}
+.tpanel h4{margin:0 0 6px;font-size:15px}
+.tpanel ul{margin:0;padding-left:18px}.tpanel li{padding:3px 0;font-size:14px}
+.tpanel li span{color:var(--mut);font-size:13px}
 .err{background:#3a2e00;color:#ffe08a;border:1px solid var(--y);padding:12px 16px;border-radius:10px;margin-bottom:16px}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.clock{text-align:left}.btn{padding:0 11px}td.who,th:first-child{width:150px}.brand .sep{display:none}.brand{flex-wrap:wrap;gap:10px}}
@@ -139,7 +148,12 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
   </div>
   <div class="hero">
     <div><div class="dia" id="dia"></div><div class="big" id="num">–</div></div>
-    <div><div class="stack" id="stk"></div><div class="leg" id="leg"></div></div>
+    <div><div class="stack" id="stk"></div><div class="leg" id="leg"></div>
+      <div class="tabs" role="tablist" aria-label="Procesos">
+        <button class="tab" id="tOtro" role="tab" aria-selected="false">En proceso de otro sí <b id="nOtro">0</b></button>
+        <button class="tab" id="tCont" role="tab" aria-selected="false">En proceso de contratación <b id="nCont">0</b></button>
+      </div>
+      <div class="tpanel" id="tpanel" hidden></div></div>
   </div>
 </div></header>
 <main><div class="wrap">
@@ -252,6 +266,7 @@ function pintar(){
   }
   semana();
   clientes();
+  procesos();
 }
 function tarjeta(n, e){
   if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : 'Libre todo el día'}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
@@ -293,6 +308,26 @@ let semMes = -1;
 function addM(s, k){ const d = parse(s), day = d.getDate(); const t = new Date(d.getFullYear(), d.getMonth()+k, 1);
   const nd = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate(); t.setDate(Math.min(day, nd)); return iso(t); }
 let periodo = 'mes';
+// Procesos según la columna Observaciones de la hoja COLABORADORES
+const sinTilde = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+function enProceso(tipo){
+  return DATA.col.filter(c => c.e !== 'RETIRADO').filter(c => {
+    const o = sinTilde(c.obs);
+    return tipo === 'otro' ? /OTRO\s*-?\s*SI\b/.test(o) : /CONTRATACION/.test(o);
+  }).sort((a,b)=>a.n.localeCompare(b.n,'es'));
+}
+let pestana = '';
+function procesos(){
+  const otro = enProceso('otro'), cont = enProceso('cont');
+  $('nOtro').textContent = otro.length; $('nCont').textContent = cont.length;
+  $('tOtro').classList.toggle('on', pestana==='otro'); $('tOtro').setAttribute('aria-selected', pestana==='otro');
+  $('tCont').classList.toggle('on', pestana==='cont'); $('tCont').setAttribute('aria-selected', pestana==='cont');
+  const lista = pestana==='otro' ? otro : pestana==='cont' ? cont : null;
+  $('tpanel').hidden = !lista;
+  if (lista) $('tpanel').innerHTML = `<h4>${pestana==='otro'?'En proceso de otro sí':'En proceso de contratación'}</h4>` +
+    (lista.length ? '<ul>' + lista.map(c => `<li>${esc(c.n)}${c.obs?` <span>· ${esc(c.obs)}</span>`:''}</li>`).join('') + '</ul>'
+                  : '<div class="meta">Nadie en este proceso por ahora.</div>');
+}
 function clientes(){
   const d = parse(sel), y = d.getFullYear(), m = d.getMonth(), nd = new Date(y, m+1, 0).getDate();
   const dias = periodo === 'dia' ? [sel] : Array.from({length:nd}, (_,i) => iso(new Date(y, m, i+1)));
@@ -349,6 +384,8 @@ $('q').oninput = pintar;
 $('fs').onchange = pintar; $('fc').onchange = pintar;
 $('limp').onclick = () => { $('fs').value = ''; $('fc').value = ''; $('q').value = ''; pintar(); };
 $('rec').onclick = cargar;
+$('tOtro').onclick = () => { pestana = pestana==='otro' ? '' : 'otro'; procesos(); };
+$('tCont').onclick = () => { pestana = pestana==='cont' ? '' : 'cont'; procesos(); };
 $('pMes').onclick = () => { periodo = 'mes'; clientes(); };
 $('pDia').onclick = () => { periodo = 'dia'; clientes(); };
 $('mprev').onclick = () => { sel = addM(sel,-1); pintar(); };
