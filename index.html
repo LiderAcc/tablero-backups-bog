@@ -541,7 +541,7 @@ function informe(){
   </div>`;
 }
 // Clave del informe: se guarda solo su huella SHA-256 (no la clave en texto)
-const CLAVE_SHA = 'a48cd981d7782ff112049c1e6ad26272ffa3f9c0d0d9fdd7232fd9d087c57af7';
+const CLAVE_SHA = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
 let infOk = false; try { infOk = sessionStorage.getItem('infOk') === CLAVE_SHA; } catch(e) {}
 const abrirInf = () => { infM = sel; informe(); $('inf').showModal(); };
 async function sha(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
