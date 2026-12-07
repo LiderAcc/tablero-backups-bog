@@ -91,6 +91,23 @@ td.who,th:first-child{width:230px}td.who,th:first-child{font-weight:600;position
 td.c{padding:3px 2px}td.selc{background:#2b2300}
 .k-ok{background:var(--y);color:#000;font-weight:700}.k-as{background:#ececec;color:#111}.k-no{background:#1f1f1f;color:#8f8f8f}
 .k-as hr{border:0;border-top:1px solid #bdbdbd;margin:3px 0}
+.cli{margin-top:34px}
+.clihead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:4px}
+.clihead h3{margin:0;flex:1 1 auto}
+.seg{display:inline-flex;border:1px solid #3a3a3a;border-radius:10px;overflow:hidden}
+.seg button{height:40px;padding:0 14px;border:0;background:#111;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--y);color:#000}
+.seg button:focus-visible{outline:3px solid var(--y);outline-offset:-3px}
+.bars{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.brow{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 92px;gap:12px;align-items:center;padding:6px 0}
+.brow+.brow{border-top:1px solid #1d1d1d}
+.bname{font-size:14px;font-weight:600;line-height:1.25}
+.btrack{height:22px;background:#1d1d1d;border-radius:6px;overflow:hidden}
+.bfill{height:100%;background:var(--y);border-radius:6px}
+.brow:first-child .bfill{background:#ffd54a}
+.bval{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+.bval b{font-size:16px}.bval span{color:var(--mut);margin-left:4px}
+@media(max-width:600px){.brow{grid-template-columns:minmax(0,1fr) 78px;gap:4px 10px}.btrack{grid-column:1/-1;grid-row:2}}
 .err{background:#3a2e00;color:#ffe08a;border:1px solid var(--y);padding:12px 16px;border-radius:10px;margin-bottom:16px}
 @media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.clock{text-align:left}.btn{padding:0 11px}td.who,th:first-child{width:150px}.brand .sep{display:none}.brand{flex-wrap:wrap;gap:10px}}
@@ -133,6 +150,12 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
     <section class="col c-as"><h2>Asignados <span id="n-as">0</span></h2><div id="l-as"></div></section>
     <section class="col c-no"><h2>No disponibles <span id="n-no">0</span></h2><div id="l-no"></div></section>
   </div>
+  <section class="cli">
+    <div class="clihead"><h3>Asignaciones por cliente</h3>
+      <div class="seg" role="group" aria-label="Periodo"><button id="pMes" class="on">Mes</button><button id="pDia">Día</button></div></div>
+    <p class="note" id="clinote"></p>
+    <div class="bars" id="bars"></div>
+  </section>
   <div class="mbar"><h3 id="mtit">Mes</h3>
     <button class="btn" id="mprev" aria-label="Mes anterior">◀ Mes</button>
     <button class="btn" id="mnext" aria-label="Mes siguiente">Mes ▶</button></div>
@@ -228,6 +251,7 @@ function pintar(){
       `<div class="empty">${k==='ok'?(all.ok?'Ningún libre coincide con la búsqueda.':`Nadie libre este día.<br><a class="sol" href="${esc(waGeneral())}" target="_blank" rel="noopener">${WA_ICO}Solicitar backup</a><div class="meta">Te avisamos si se libera alguien.</div>`):k==='as'?(conF?'Sin asignaciones con este filtro.':'Sin asignaciones.'):'Sin novedades.'}</div>`;
   }
   semana();
+  clientes();
 }
 function tarjeta(n, e){
   if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : 'Libre todo el día'}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
@@ -268,6 +292,26 @@ function semana(){
 let semMes = -1;
 function addM(s, k){ const d = parse(s), day = d.getDate(); const t = new Date(d.getFullYear(), d.getMonth()+k, 1);
   const nd = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate(); t.setDate(Math.min(day, nd)); return iso(t); }
+let periodo = 'mes';
+function clientes(){
+  const d = parse(sel), y = d.getFullYear(), m = d.getMonth(), nd = new Date(y, m+1, 0).getDate();
+  const dias = periodo === 'dia' ? [sel] : Array.from({length:nd}, (_,i) => iso(new Date(y, m, i+1)));
+  const cuenta = new Map(); let total = 0;
+  for (const f of dias) for (const n of activos(f)) {
+    const e = estado(n, f); if (e.k !== 'as') continue;
+    for (const r of e.r) { const c = cliente(r.op) || 'Sin cliente'; cuenta.set(c, (cuenta.get(c)||0) + 1); total++; }
+  }
+  const filas = [...cuenta.entries()].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'es'));
+  const max = filas.length ? filas[0][1] : 1;
+  const etiqueta = periodo === 'dia' ? largo(sel).toLowerCase() : new Date(y, m, 1).toLocaleDateString('es-CO',{month:'long', year:'numeric'});
+  $('clinote').textContent = total
+    ? `${total} asignaciones en ${etiqueta} (una asignación = un colaborador un día). ${filas[0][0]} es el cliente con más recursos asignados.`
+    : `No hay asignaciones registradas en ${etiqueta}.`;
+  $('bars').innerHTML = filas.length ? filas.map(([c,v]) =>
+    `<div class="brow"><div class="bname">${esc(c)}</div><div class="btrack"><div class="bfill" style="width:${(v/max*100).toFixed(1)}%"></div></div><div class="bval"><b>${v}</b><span>${Math.round(v/total*100)}%</span></div></div>`).join('')
+    : '<div class="empty">Sin datos para este periodo.</div>';
+  $('pMes').classList.toggle('on', periodo==='mes'); $('pDia').classList.toggle('on', periodo==='dia');
+}
 function cargar(){
   falta = REFRESCO;
   $('msg').innerHTML = '';
@@ -305,6 +349,8 @@ $('q').oninput = pintar;
 $('fs').onchange = pintar; $('fc').onchange = pintar;
 $('limp').onclick = () => { $('fs').value = ''; $('fc').value = ''; $('q').value = ''; pintar(); };
 $('rec').onclick = cargar;
+$('pMes').onclick = () => { periodo = 'mes'; clientes(); };
+$('pDia').onclick = () => { periodo = 'dia'; clientes(); };
 $('mprev').onclick = () => { sel = addM(sel,-1); pintar(); };
 $('mnext').onclick = () => { sel = addM(sel,1); pintar(); };
 $('sem').onclick = e => { const b = e.target.closest('.cell'); if (b){ sel = b.dataset.f; pintar(); window.scrollTo({top:0,behavior:'smooth'}); } };
