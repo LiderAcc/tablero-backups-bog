@@ -164,12 +164,17 @@ function activos(f){
   return [...m.keys()].sort((a,b)=>a.localeCompare(b,'es'));
 }
 function estado(n, f){
-  const rs = DATA.reg.filter(r => r.n === n && r.f === f);
+  const todas = DATA.reg.filter(r => r.n === n && r.f === f);
+  const libres = todas.filter(esLibre);
+  const rs = todas.filter(r => !esLibre(r));
   const no = rs.find(r => r.e === 'NO DISPONIBLE' || NO_OPS.includes(String(r.op).toUpperCase()));
   if (no) return {k:'no', r:[no]};
   if (rs.length) return {k:'as', r:rs};
-  return {k:'ok', r:[]};
+  return {k:'ok', r:libres};
 }
+// Filas marcadas DISPONIBLE (o LIBRE) en Estado u Operación cuentan como libres, no como asignación
+function esLibre(r){ const e = String(r.e||'').toUpperCase().trim(), o = String(r.op||'').toUpperCase().trim();
+  return e === 'DISPONIBLE' || e === 'LIBRE' || ((!e || e === 'ASIGNADO') && (o === 'DISPONIBLE' || o === 'LIBRE')); }
 function filtros(){ return {s: $('fs').value, c: $('fc').value}; }
 function pasa(r, F){ return (!F.s || r.sol === F.s) && (!F.c || cliente(r.op) === F.c); }
 function llenar(id, vals){
@@ -179,7 +184,7 @@ function llenar(id, vals){
   el.value = u.includes(cur) ? cur : '';
 }
 function opciones(){
-  const as = DATA.reg.filter(r => r.e !== 'NO DISPONIBLE' && !NO_OPS.includes(String(r.op).toUpperCase()));
+  const as = DATA.reg.filter(r => !esLibre(r) && r.e !== 'NO DISPONIBLE' && !NO_OPS.includes(String(r.op).toUpperCase()));
   llenar('fs', as.map(r => r.sol)); llenar('fc', as.map(r => cliente(r.op)));
 }
 function waGeneral(){
@@ -223,7 +228,7 @@ function pintar(){
   semana();
 }
 function tarjeta(n, e){
-  if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">Libre todo el día</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
+  if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : 'Libre todo el día'}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
   if (e.k === 'no'){ const r = e.r[0];
     return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(r.t || r.op || 'No disponible')}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
   return `<div class="card"><div class="nm">${esc(n)}</div>` + e.r.map(r =>
