@@ -89,7 +89,8 @@ tr.tot b{color:var(--y)}
 td.who,th:first-child{width:230px}td.who,th:first-child{font-weight:600;position:sticky;left:0;background:var(--panel);z-index:2;box-shadow:2px 0 0 var(--line)}th:first-child{background:#141414}tr.tot td.who{background:#141414}
 .cell{display:block;width:100%;text-align:center;border:0;border-radius:6px;padding:5px 2px;font:inherit;font-size:11px;cursor:pointer;line-height:1.2;min-height:38px}
 td.c{padding:3px 2px}td.selc{background:#2b2300}
-.k-ok{background:var(--y);color:#000;font-weight:700}.k-as{background:#ececec;color:#111}.k-no{background:#1f1f1f;color:#8f8f8f}
+.k-ok{background:var(--y);color:#000;font-weight:700}.k-as{background:#ececec;color:#111}.k-no{background:#1f1f1f;color:#8f8f8f}.k-sp{background:transparent;color:#555;border:1px dashed #2b2b2b}
+.sphead{margin:14px 0 6px;font-size:13px;font-weight:700;color:var(--mut)}.spn{font-size:13px;color:#8a8a8a;padding:3px 0 3px 10px;border-left:2px dashed #3a3a3a}
 .k-as hr{border:0;border-top:1px solid #bdbdbd;margin:3px 0}
 .cli{margin-top:34px}
 .clihead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:4px}
@@ -173,7 +174,7 @@ td.c{padding:3px 2px}td.selc{background:#2b2300}
   <div class="mbar"><h3 id="mtit">Mes</h3>
     <button class="btn" id="mprev" aria-label="Mes anterior">◀ Mes</button>
     <button class="btn" id="mnext" aria-label="Mes siguiente">Mes ▶</button></div>
-  <p class="note">Toca una casilla para ver ese día. Amarillo: libre · Blanco: asignado (hora de entrada y salida) · Gris: no disponible. La fila de arriba cuenta los libres de cada día.</p>
+  <p class="note">Toca una casilla para ver ese día. Amarillo: libre · Blanco: asignado (hora de entrada y salida) · Gris: no disponible · — : sin programación. La fila de arriba cuenta los libres de cada día.</p>
   <div class="scroll"><table id="sem"></table></div>
 </div></main>
 <script>
@@ -208,7 +209,8 @@ function estado(n, f){
   const no = rs.find(r => r.e === 'NO DISPONIBLE' || NO_OPS.includes(String(r.op).toUpperCase()) || NO_TIPOS.includes(String(r.t||'').toUpperCase().trim()));
   if (no) return {k:'no', r:[no]};
   if (rs.length) return {k:'as', r:rs};
-  return {k:'ok', r:libres};
+  if (libres.length) return {k:'ok', r:libres};
+  return {k:'sp', r:[]};  // sin fila ese día = sin programación (no cuenta como disponible)
 }
 // Filas marcadas DISPONIBLE (o LIBRE) en Estado u Operación cuentan como libres, no como asignación
 function esLibre(r){ const e = String(r.e||'').toUpperCase().trim(), o = String(r.op||'').toUpperCase().trim();
@@ -246,7 +248,7 @@ function pintar(){
   $('fnote').hidden = !conF;
   $('fnote').textContent = conF ? 'Filtro aplicado a los asignados' + (F.s ? ' · solicitante: ' + F.s : '') + (F.c ? ' · cliente: ' + F.c : '') + '. Disponibles y no disponibles se muestran completos.' : '';
   const gente = activos(sel);
-  const L = {ok:[], as:[], no:[]}, all = {ok:0,as:0,no:0};
+  const L = {ok:[], as:[], no:[], sp:[]}, all = {ok:0,as:0,no:0,sp:0};
   for (const n of gente){
     const e = estado(n, sel); all[e.k]++;
     const txt = (n+' '+e.r.map(r=>r.op+' '+r.sol).join(' ')).toUpperCase();
@@ -256,22 +258,27 @@ function pintar(){
   }
   const tot = gente.length;
   $('num').innerHTML = all.ok + '<small>de ' + tot + ' disponibles</small>';
-  const col = {ok:'#ffc400',as:'#ffffff',no:'#4a4a4a'}, nom = {ok:'Disponibles',as:'Asignados',no:'No disponibles'};
-  $('stk').innerHTML = tot ? ['ok','as','no'].map(k=>`<i style="width:${all[k]/tot*100}%;background:${col[k]}"></i>`).join('') : '';
-  $('leg').innerHTML = ['ok','as','no'].map(k=>`<span><b style="background:${col[k]}"></b>${nom[k]}: ${all[k]}</span>`).join('');
+  const col = {ok:'#ffc400',as:'#ffffff',no:'#4a4a4a',sp:'#262626'}, nom = {ok:'Disponibles',as:'Asignados',no:'No disponibles',sp:'Sin programación'};
+  const ks = ['ok','as','no'].concat(all.sp ? ['sp'] : []);
+  $('stk').innerHTML = tot ? ks.map(k=>`<i style="width:${all[k]/tot*100}%;background:${col[k]}"></i>`).join('') : '';
+  $('leg').innerHTML = ks.map(k=>`<span><b style="background:${col[k]}"></b>${nom[k]}: ${all[k]}</span>`).join('');
   for (const k of ['ok','as','no']){
     $('n-'+k).textContent = L[k].length;
     $('l-'+k).innerHTML = L[k].length ? L[k].map(({n,e}) => tarjeta(n,e)).join('') :
-      `<div class="empty">${k==='ok'?(all.ok?'Ningún libre coincide con la búsqueda.':`Nadie libre este día.<br><a class="sol" href="${esc(waGeneral())}" target="_blank" rel="noopener">${WA_ICO}Solicitar backup</a><div class="meta">Te avisamos si se libera alguien.</div>`):k==='as'?(conF?'Sin asignaciones con este filtro.':'Sin asignaciones.'):'Sin novedades.'}</div>`;
+      `<div class="empty">${k==='ok'?(all.ok?'Ningún libre coincide con la búsqueda.':`${all.sp === tot ? 'Este día aún no tiene programación.' : 'Nadie libre este día.'}<br><a class="sol" href="${esc(waGeneral())}" target="_blank" rel="noopener">${WA_ICO}Solicitar backup</a><div class="meta">Te avisamos si se libera alguien.</div>`):k==='as'?(conF?'Sin asignaciones con este filtro.':'Sin asignaciones.'):'Sin novedades.'}</div>`;
   }
+  if (L.sp.length) $('l-no').insertAdjacentHTML('beforeend',
+    `<div class="sphead">Sin programación este día (${L.sp.length})</div>` + L.sp.map(({n}) => `<div class="spn">${esc(n)}</div>`).join(''));
   semana();
   clientes();
   procesos();
 }
+// Motivo a mostrar en un "No disponible": si el tipo quedó como ADICIONAL o vacío, se muestra solo "No disponible"
+function motivo(r){ const t = String(r.t||'').trim(); return (!t || t.toUpperCase() === 'ADICIONAL') ? 'No disponible' : t; }
 function tarjeta(n, e){
   if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : 'Libre todo el día'}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
   if (e.k === 'no'){ const r = e.r[0];
-    return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(r.t || r.op || 'No disponible')}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
+    return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(motivo(r))}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
   return `<div class="card"><div class="nm">${esc(n)}</div>` + e.r.map(r =>
     `<div class="cl"><span class="hr">${esc(horario(r))}</span> · ${esc(cliente(r.op))}</div>
      <div class="meta">${r.t?esc(r.t):''}${limpia(r.rep)?' · reemplaza a '+esc(r.rep):''}${r.sol?' · pidió '+esc(r.sol):''}</div>`).join('') + `</div>`;
@@ -295,8 +302,8 @@ function semana(){
     if (!act[f].includes(n)) return '<td class="c"></td>';
     const e = estado(n, f);
     const dim = e.k === 'as' && (F.s || F.c) && !e.r.some(r => pasa(r, F));
-    const t = e.k==='ok' ? 'Libre' : e.k==='no' ? esc(corto(e.r[0].t)) : e.r.map(r => (limpia(r.hi)||limpia(r.hs)) ? esc(limpia(r.hi)||'?')+'<br>'+esc(limpia(r.hs)||'?') : 'Asig.').join('<hr>');
-    const tip = e.k==='ok' ? 'Libre' : e.k==='no' ? (e.r[0].t||'No disponible') : e.r.map(r => horario(r)+' · '+cliente(r.op)).join(' / ');
+    const t = e.k==='sp' ? '—' : e.k==='ok' ? 'Libre' : e.k==='no' ? esc(corto(motivo(e.r[0]))) : e.r.map(r => (limpia(r.hi)||limpia(r.hs)) ? esc(limpia(r.hi)||'?')+'<br>'+esc(limpia(r.hs)||'?') : 'Asig.').join('<hr>');
+    const tip = e.k==='sp' ? 'Sin programación' : e.k==='ok' ? 'Libre' : e.k==='no' ? motivo(e.r[0]) : e.r.map(r => horario(r)+' · '+cliente(r.op)).join(' / ');
     return `<td class="c${f===sel?' selc':''}"><button class="cell k-${e.k}${dim?' dim':''}" data-f="${f}" title="${esc(n+' · '+tip)}">${t}</button></td>`;
   }).join('') + '</tr>').join('');
   $('sem').innerHTML = '<thead>'+head+tot+'</thead><tbody>'+body+'</tbody>';
