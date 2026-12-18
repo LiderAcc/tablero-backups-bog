@@ -255,7 +255,7 @@ const CIUDADES = {bog:{nom:'Bogotá', wa:'573204519361'}, med:{nom:'Medellín', 
 let CIUDAD = (() => { const u = new URLSearchParams(location.search).get('ciudad');
   if (CIUDADES[u]) return u; try { const g = localStorage.getItem('ciudad'); if (CIUDADES[g]) return g; } catch(e){} return 'bog'; })();
 const wa = () => CIUDADES[CIUDAD].wa;
-const API_URL = 'https://script.google.com/macros/s/AKfycbyfY0b7fckw2Sk0cRlek6Bs12PnyOdgvy1In9dpVVQNU2RVZhwso-pDdJyqmj7OjUOC/exec';  // URL /exec del Apps Script que entrega los datos del Sheet
+const API_URL = 'https://script.google.com/macros/s/AKfycbzFIB9u2R8lS1cB28SNCTYC3S8WUzsWHfMNc1M2YZI-IU7XYDs8UAFvoc0ECUm5tYT-/exec';  // URL /exec del Apps Script que entrega los datos del Sheet
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2,'0');
