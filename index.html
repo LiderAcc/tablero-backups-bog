@@ -280,10 +280,19 @@ function estado(n, f){
   const libres = todas.filter(esLibre);
   const rs = todas.filter(r => !esLibre(r));
   const no = rs.find(r => r.e === 'NO DISPONIBLE' || NO_OPS.includes(String(r.op).toUpperCase()) || (CIUDAD === 'bog' && NO_TIPOS.includes(String(r.t||'').toUpperCase().trim())));  // en Medellín la NOVEDAD es el motivo del reemplazado
-  if (no) return {k:'no', r:[no]};
+  const pyp = CIUDAD === 'med' && esPico(n, f);
+  if (no) return {k:'no', r:[pyp && /DESCANSO/.test(String(no.t||'').toUpperCase()) ? Object.assign({}, no, {t:'PICO Y PLACA'}) : no]};
   if (rs.length) return {k:'as', r:rs};
   if (libres.length) return {k:'ok', r:libres};
-  return {k:'sp', r:[]};  // sin fila ese día = sin programación (no cuenta como disponible)
+  if (CIUDAD === 'med') return pyp ? {k:'no', r:[{f, n, e:'NO DISPONIBLE', t:'PICO Y PLACA', op:'', hi:'', hs:'', rep:'', sol:'', obs:''}]} : {k:'ok', r:[]};  // Medellín: sin fila = disponible, salvo su día de pico y placa
+  return {k:'sp', r:[]};  // Bogotá: sin fila ese día = sin programación (no cuenta como disponible)
+}
+// Día de pico y placa del colaborador (viene entre paréntesis junto al nombre en la malla de Medellín)
+const DIAS_PP = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+function esPico(n, f){
+  const c = DATA.col.find(c => c.n === n); if (!c || !c.pp) return false;
+  const pp = String(c.pp).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return pp.startsWith(DIAS_PP[new Date(f + 'T12:00').getDay()]);
 }
 // Filas marcadas DISPONIBLE (o LIBRE) en Estado u Operación cuentan como libres, no como asignación
 function esLibre(r){ const e = String(r.e||'').toUpperCase().trim(), o = String(r.op||'').toUpperCase().trim();
