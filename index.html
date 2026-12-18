@@ -360,7 +360,7 @@ function pintar(){
 function motivo(r){ const t = String(r.t||'').trim(); return (!t || t.toUpperCase() === 'ADICIONAL') ? 'No disponible' : t; }
 function pico(n){ const c = DATA.col.find(c => c.n === n); return c && c.pp ? ' · Pico y placa: ' + esc(c.pp) : ''; }
 function tarjeta(n, e){
-  if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : 'Libre todo el día'}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}${pico(n)}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
+  if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : (CIUDAD === 'med' && !e.r.length ? 'Disponible · sin programación' : 'Libre todo el día')}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}${pico(n)}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
   if (e.k === 'no'){ const r = e.r[0];
     return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(motivo(r))}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
   return `<div class="card"><div class="nm">${esc(n)}</div>` + e.r.map(r =>
