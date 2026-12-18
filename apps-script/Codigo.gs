@@ -1,15 +1,15 @@
 /**
- * Tablero de disponibilidad de backups – Bogotá
- * Lee las hojas PROGRAMACION y COLABORADORES de este mismo Google Sheet
- * y sirve el tablero (archivo Index.html) como aplicación web.
+ * Tablero de disponibilidad de backups – Bogotá y Medellín
+ * Bogotá: lee las hojas PROGRAMACION y COLABORADORES de este mismo Google Sheet.
+ * Medellín: lee la malla del Google Sheet PROGRAMACION BACKUPS MED (ID abajo).
  */
-/** @OnlyCurrentDoc */
 const TZ = 'America/Bogota';
 
 function doGet(e) {
   // ?json=1 entrega solo los datos (lo usa el tablero publicado en GitHub)
   if (e && e.parameter && e.parameter.json) {
-    return ContentService.createTextOutput(JSON.stringify(getDatos()))
+    const d = e.parameter.ciudad === 'med' ? getDatosMed() : getDatos();
+    return ContentService.createTextOutput(JSON.stringify(d))
       .setMimeType(ContentService.MimeType.JSON);
   }
   return HtmlService.createHtmlOutputFromFile('index')
@@ -68,8 +68,64 @@ function getDatos() {
         obs: txt_(r['Observaciones'])
       };
     });
-  return { col: col, reg: reg, act: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') };
+  return { ciudad: 'bog', col: col, reg: reg, act: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') };
 }
+
+// ===================== Medellín =====================
+// Google Sheet con la malla de Medellín (se lee la primera hoja)
+const MED_ID = '1tFciaGCOkfdQkDFabmfy-22AtnN17sYTJQ-qv-BfMhM';
+// Valores de OPERACIÓN que significan que el colaborador no se puede asignar ese día
+const MED_NO = ['DESCANSO', 'PNR', 'INCAPACIDAD', 'INCAPACITADO', 'VACACIONES', 'PERMISO', 'AUSENCIA', 'SANCION', 'SANCIONADO', 'RENUNCIA', 'RETIRADO'];
+
+function norm_(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+function na_(t) { t = String(t || '').trim(); return /^(NA|N\/A|-)$/i.test(t) ? '' : t; }
+
+function getDatosMed() {
+  const ss = SpreadsheetApp.openById(MED_ID);
+  const sh = ss.getSheets()[0];
+  const tz = ss.getSpreadsheetTimeZone() || TZ;
+  const rng = sh.getDataRange(), vals = rng.getValues(), disp = rng.getDisplayValues();
+  const H = vals[0].map(norm_);
+  const ix = function (n) { return H.indexOf(n); };
+  const c = { q: ix('QUICKER'), f: ix('FECHA'), hi: ix('IN'), hs: ix('OUT'), op: ix('OPERACION'), nov: ix('NOVEDAD'),
+              nom: ix('NOMBRE'), sol: ix('SOLICITADO POR'), obs: ix('OBSERVACIONES') };
+  const get = function (i, k) { return c[k] < 0 ? '' : String(disp[i][c[k]] || '').trim(); };
+  const reg = [], gente = {};
+  for (let i = 1; i < vals.length; i++) {
+    const crudo = get(i, 'q');
+    const fv = c.f < 0 ? null : vals[i][c.f];
+    if (!crudo || !(fv instanceof Date)) continue;
+    const pp = (crudo.match(/\(([^)]*)\)/) || [, ''])[1].trim().toLowerCase();
+    const limpio = crudo.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+    const k = norm_(limpio);  // clave sin tildes para unir escrituras distintas del mismo nombre
+    const obs = get(i, 'obs');
+    if (!gente[k]) gente[k] = { n: limpio, e: 'ACTIVO', ret: '', obs: '', pp: pp };
+    if (obs) gente[k].obs = obs;
+    if (pp) gente[k].pp = pp;
+    const n = gente[k].n;
+    const op = norm_(get(i, 'op')), nov = norm_(get(i, 'nov'));
+    if (!op && !nov) continue;  // fila vacía = sin programación
+    let e, t = nov, opTxt = get(i, 'op');
+    if (op === 'DISPONIBLE' || op === 'LIBRE') { e = 'DISPONIBLE'; t = ''; }
+    else if (MED_NO.indexOf(op) >= 0 || (!op && MED_NO.indexOf(nov) >= 0)) {
+      e = 'NO DISPONIBLE';
+      t = op === 'PNR' ? 'PERMISO NO REMUNERADO' : op === 'DESCANSO' ? (nov && nov !== 'COMPENSATORIO' ? 'DESCANSO · ' + nov : 'DESCANSO') : (op || nov);
+      opTxt = '';
+    } else e = 'ASIGNADO';
+    const rep = na_(get(i, 'nom'));
+    reg.push({
+      f: Utilities.formatDate(fv, tz, 'yyyy-MM-dd'), n: n, e: e, op: opTxt,
+      hi: na_(get(i, 'hi')), hs: na_(get(i, 'hs')), t: t,
+      rep: norm_(rep) === k ? '' : rep.replace(/\s+/g, ' '),
+      sol: get(i, 'sol').toUpperCase(), obs: ''
+    });
+  }
+  const col = Object.keys(gente).map(function (k) { return gente[k]; });
+  return { ciudad: 'med', col: col, reg: reg, act: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') };
+}
+
+// Ejecutar una vez desde el editor para dar permiso de leer el Sheet de Medellín
+function autorizarMedellin() { Logger.log(getDatosMed().reg.length + ' filas leídas de Medellín'); }
 
 // ===================== Clave del Informe =====================
 // La clave se guarda cifrada (SHA-256) en las propiedades del script, no en la página.
