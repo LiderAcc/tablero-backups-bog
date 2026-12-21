@@ -30,6 +30,7 @@ h1 em{font-style:normal;color:var(--y)}
 .city{display:inline-flex;gap:4px;margin-top:16px;padding:4px;border:1px solid #3a3a3a;border-radius:999px;background:#111}
 .cbtn{min-height:40px;padding:0 20px;border-radius:999px;border:0;background:none;color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .cbtn.on{background:var(--y);color:#000}.cbtn:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.tag.pp{display:inline-block;margin:6px 0 4px;background:#5c1010;color:#ffd0d0}
 .sub{color:var(--mut);font-size:14px;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:4px 16px}
 .sub b{color:var(--ink);font-weight:600}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--y);margin-right:6px;animation:p 2s infinite}
@@ -287,9 +288,12 @@ function estado(n, f){
   if (CIUDAD === 'med') return pyp ? {k:'no', r:[{f, n, e:'NO DISPONIBLE', t:'PICO Y PLACA', op:'', hi:'', hs:'', rep:'', sol:'', obs:''}]} : {k:'ok', r:[]};  // Medellín: sin fila = disponible, salvo su día de pico y placa
   return {k:'sp', r:[]};  // Bogotá: sin fila ese día = sin programación (no cuenta como disponible)
 }
-// Día de pico y placa del colaborador (viene entre paréntesis junto al nombre en la malla de Medellín)
+// Pico y placa: si hay fila ese día se usa su columna PICO Y PLACA; si no, el día de la pestaña QUICKERS
 const DIAS_PP = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
 function esPico(n, f){
+  const filas = DATA.reg.filter(r => r.n === n && r.f === f && 'pyp' in r);
+  if (filas.length) return filas.some(r => r.pyp);  // columna PICO Y PLACA de la malla (ya descuenta festivos)
+  if ((DATA.fes || []).includes(f)) return false;
   const c = DATA.col.find(c => c.n === n); if (!c || !c.pp) return false;
   const pp = String(c.pp).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   return pp.startsWith(DIAS_PP[new Date(f + 'T12:00').getDay()]);
@@ -359,11 +363,13 @@ function pintar(){
 // Motivo a mostrar en un "No disponible": si el tipo quedó como ADICIONAL o vacío, se muestra solo "No disponible"
 function motivo(r){ const t = String(r.t||'').trim(); return (!t || t.toUpperCase() === 'ADICIONAL') ? 'No disponible' : t; }
 function pico(n){ const c = DATA.col.find(c => c.n === n); return c && c.pp ? ' · Pico y placa: ' + esc(c.pp) : ''; }
+// Aviso cuando la fila del día tiene pico y placa (columna PICO Y PLACA de la malla de Medellín)
+function ppHoy(rs){ return rs.some(r => r.pyp) ? '<span class="tag pp">🚫 Hoy tiene pico y placa</span>' : ''; }
 function tarjeta(n, e){
   if (e.k === 'ok') return `<div class="card"><div class="nm">${esc(n)}</div><div class="meta">${e.r.length && (e.r[0].hi || e.r[0].hs) ? 'Disponible ' + esc(horario(e.r[0])) : (CIUDAD === 'med' && !e.r.length ? 'Disponible · sin programación' : 'Libre todo el día')}${e.r.length && e.r[0].obs ? ' · ' + esc(e.r[0].obs) : ''}${pico(n)}</div><a class="sol" href="${esc(waLink(n))}" target="_blank" rel="noopener">${WA_ICO}Solicitar por WhatsApp</a></div>`;
   if (e.k === 'no'){ const r = e.r[0];
     return `<div class="card"><div class="nm">${esc(n)}</div><span class="tag">${esc(motivo(r))}</span>${r.obs?`<div class="meta">${esc(r.obs)}</div>`:''}</div>`; }
-  return `<div class="card"><div class="nm">${esc(n)}</div>` + e.r.map(r =>
+  return `<div class="card"><div class="nm">${esc(n)}</div>${ppHoy(e.r)}` + e.r.map(r =>
     `<div class="cl"><span class="hr">${esc(horario(r))}</span> · ${esc(cliente(r.op))}</div>
      <div class="meta">${r.t?esc(r.t):''}${limpia(r.rep)?' · reemplaza a '+esc(r.rep):''}${r.sol?' · pidió '+esc(r.sol):''}</div>`).join('') + `</div>`;
 }
