@@ -89,13 +89,20 @@ function getDatosMed() {
   const ix = function (n) { return H.indexOf(n); };
   const c = { q: ix('QUICKER'), f: ix('FECHA'), hi: ix('IN'), hs: ix('OUT'), op: ix('OPERACION'), nov: ix('NOVEDAD'),
               nom: ix('NOMBRE'), sol: ix('SOLICITADO POR'), obs: ix('OBSERVACIONES'), pyp: ix('PICO Y PLACA') };
-  // Día de pico y placa de cada quicker (pestaña QUICKERS, columna DÍA DE PICO Y PLACA)
-  const diaPP = {};
+  // Pestaña QUICKERS: día de pico y placa, ESTADO (ACTIVO / RETIRADO) y FECHA DE RETIRO de cada quicker
+  const diaPP = {}, infoQ = {};
   const shQ = ss.getSheetByName('QUICKERS');
   if (shQ) {
-    const q = shQ.getDataRange().getDisplayValues(), qh = q[0].map(norm_);
-    const qn = qh.indexOf('QUICKER'), qd = qh.indexOf('DIA DE PICO Y PLACA');
-    if (qn >= 0 && qd >= 0) for (let j = 1; j < q.length; j++) if (q[j][qn]) diaPP[norm_(q[j][qn])] = String(q[j][qd] || '').toLowerCase();
+    const qr = shQ.getDataRange(), q = qr.getDisplayValues(), qv = qr.getValues(), qh = q[0].map(norm_);
+    const qn = qh.indexOf('QUICKER'), qd = qh.indexOf('DIA DE PICO Y PLACA'), qe = qh.indexOf('ESTADO'), qf = qh.indexOf('FECHA DE RETIRO');
+    for (let j = 1; j < q.length; j++) {
+      if (qn < 0 || !q[j][qn]) continue;
+      const kq = norm_(q[j][qn]);
+      if (qd >= 0) diaPP[kq] = String(q[j][qd] || '').toLowerCase();
+      infoQ[kq] = { n: String(q[j][qn]).replace(/\s+/g, ' ').trim().toUpperCase(),
+                    e: qe >= 0 && norm_(q[j][qe]) === 'RETIRADO' ? 'RETIRADO' : 'ACTIVO',
+                    ret: qf >= 0 && qv[j][qf] instanceof Date ? Utilities.formatDate(qv[j][qf], tz, 'yyyy-MM-dd') : '' };
+    }
   }
   const get = function (i, k) { return c[k] < 0 ? '' : String(disp[i][c[k]] || '').trim(); };
   const reg = [], gente = {};
@@ -107,7 +114,7 @@ function getDatosMed() {
     const limpio = crudo.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
     const k = norm_(limpio);  // clave sin tildes para unir escrituras distintas del mismo nombre
     const obs = get(i, 'obs');
-    if (!gente[k]) gente[k] = { n: limpio, e: 'ACTIVO', ret: '', obs: '', pp: diaPP[k] || pp };
+    if (!gente[k]) gente[k] = { n: limpio, e: infoQ[k] ? infoQ[k].e : 'ACTIVO', ret: infoQ[k] ? infoQ[k].ret : '', obs: '', pp: diaPP[k] || pp };
     if (obs) gente[k].obs = obs;
     if (pp && !diaPP[k]) gente[k].pp = pp;
     const n = gente[k].n;
@@ -128,6 +135,10 @@ function getDatosMed() {
       sol: get(i, 'sol').toUpperCase(), obs: '', pyp: /^S/i.test(get(i, 'pyp'))
     });
   }
+  // Quickers de la pestaña QUICKERS que aún no tienen filas en la malla
+  Object.keys(infoQ).forEach(function (k) {
+    if (!gente[k]) gente[k] = { n: infoQ[k].n, e: infoQ[k].e, ret: infoQ[k].ret, obs: '', pp: diaPP[k] || '' };
+  });
   const col = Object.keys(gente).map(function (k) { return gente[k]; });
   // Festivos sin pico y placa (pestaña PICO Y PLACA, columna F)
   const fes = [];
